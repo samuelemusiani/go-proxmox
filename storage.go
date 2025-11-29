@@ -171,6 +171,16 @@ func (s *Storage) GetContent(ctx context.Context) (content []*StorageContent, er
 	return content, err
 }
 
+func (s *Storage) GetBackups(ctx context.Context) (content []*StorageContent, err error) {
+	err = s.client.Get(ctx, fmt.Sprintf("/nodes/%s/storage/%s/content?content=backup", s.Node, s.Name), &content)
+	return content, err
+}
+
+func (s *Storage) GetBackupsForVM(ctx context.Context, VMID uint) (content []*StorageContent, err error) {
+	err = s.client.Get(ctx, fmt.Sprintf("/nodes/%s/storage/%s/content?content=backup&vmid=%d", s.Node, s.Name, VMID), &content)
+	return content, err
+}
+
 func (s *Storage) DeleteContent(ctx context.Context, content string) (*Task, error) {
 	var upid UPID
 	err := s.client.Delete(ctx, fmt.Sprintf("/nodes/%s/storage/%s/content/%s", s.Node, s.Name, content), &upid)
