@@ -181,6 +181,9 @@ func (t *Task) WaitForCompleteStatus(ctx context.Context, timesNum int, steps ..
 		select {
 		case <-timeout:
 			return
+		case <-ctx.Done():
+			err = ctx.Err()
+			return
 		default:
 			err = t.Ping(ctx)
 			if nil != err {
