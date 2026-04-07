@@ -19,8 +19,17 @@ func (cl *Cluster) SDNApply(ctx context.Context) (*Task, error) {
 	return NewTask(upid, cl.client), err
 }
 
+// SNDVNets returns all vnets, excluding those with pending changes, but THERE
+// IS NO WAY TO KNOW WHICH ONES HAVE PENDING CHANGES, so use SDNVNetsWithPending
+// instead if you care about pending changes.
 func (cl *Cluster) SDNVNets(ctx context.Context) (vnets []*VNet, err error) {
 	return vnets, cl.client.Get(ctx, "/cluster/sdn/vnets", &vnets)
+}
+
+// SDNVNetsWithPending returns all vnets, including those with pending changes and MARKS them.
+// WithPending the Digest field is empty
+func (cl *Cluster) SDNVNetsWithPending(ctx context.Context) (vnets []*VNet, err error) {
+	return vnets, cl.client.Get(ctx, "/cluster/sdn/vnets?pending=1", &vnets)
 }
 
 func (cl *Cluster) SDNVNet(ctx context.Context, name string) (vnet *VNet, err error) {

@@ -1819,11 +1819,18 @@ type PendingConfigItem struct {
 }
 
 type VNet struct {
-	Name      string `json:"vnet,omitempty"`
-	Type      string `json:"type,omitempty"`
-	Zone      string `json:"zone,omitempty"`
-	VlanAware int    `json:"vlanaware,omitempty"`
+	Type         string         `json:"type,omitempty"`
+	Name         string         `json:"vnet,omitempty"`
+	Alias        string         `json:"alias,omitempty"`
+	Digest       string         `json:"digest,omitempty"`
+	IsolatePorts IntOrBool      `json:"isolate-ports,omitempty"`
+	Pending      map[string]any `json:"pending,omitempty"`
+	// For applied vnets it's empty, but could be "new",
+	// "changed" for pending vnets and "deleted"
+	State     string `json:"state,omitempty"`
 	Tag       uint32 `json:"tag,omitempty"`
+	VlanAware int    `json:"vlanaware,omitempty"`
+	Zone      string `json:"zone,omitempty"`
 }
 
 type VNetOptions struct {
