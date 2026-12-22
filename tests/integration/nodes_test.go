@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/luthermonson/go-proxmox"
+	proxmox "github.com/luthermonson/go-proxmox"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -110,10 +110,10 @@ func TestNode_Storages(t *testing.T) {
 }
 
 func TestNode_Storage(t *testing.T) {
-	_, err := td.node.Storage(context.TODO(), "doesnt-exist")
+	_, err := td.node.Storage(context.TODO(), "doesnt-exist") //nolint:staticcheck // intentionally exercises the deprecated Node.Storage path
 	assert.Contains(t, err.Error(), "No such storage.")
 
-	storage, err := td.node.Storage(context.TODO(), td.nodeStorage)
+	storage, err := td.node.Storage(context.TODO(), td.nodeStorage) //nolint:staticcheck // intentionally exercises the deprecated Node.Storage path
 	assert.Nil(t, err)
 	assert.Equal(t, td.nodeStorage, storage.Name)
 }
@@ -123,7 +123,9 @@ func TestNode_TermProxy(t *testing.T) {
 	assert.Nil(t, err)
 	send, recv, errs, close, err := td.node.TermWebSocket(term)
 	assert.Nil(t, err)
-	defer close()
+	defer func() {
+		assert.NoError(t, close())
+	}()
 
 	go func() {
 		for {
@@ -160,7 +162,9 @@ func TestNode_VncProxy(t *testing.T) {
 
 	send, recv, errs, close, err := vm.VNCWebSocket(vnc)
 	assert.Nil(t, err)
-	defer close()
+	defer func() {
+		assert.NoError(t, close())
+	}()
 
 	go func() {
 		for {

@@ -414,7 +414,7 @@ func cluster() {
 		Reply(200).
 		JSON(`{
 		"data": [
-				{"vnet":"user1","type":"vnet","zone":"test1","vlanaware":1,"tag":10},
+				{"vnet":"user1","type":"vnet","zone":"test1","vlanaware":1,"tag":10,"alias":"myuser1's network"},
 				{"vnet":"user10","type":"vnet","zone":"test1","vlanaware":1,"tag":30},
 				{"vnet":"user11","type":"vnet","zone":"test1","vlanaware":1,"tag":31},
 				{"vnet":"user2","type":"vnet","zone":"test3","vlanaware":1,"tag":11},
@@ -426,6 +426,176 @@ func cluster() {
 		Get("^/cluster/sdn/vnets/user1$").
 		Reply(200).
 		JSON(`{
-		"data": {"vnet":"user1","type":"vnet","zone":"test1","vlanaware":1,"tag":10}
+		"data": {"vnet":"user1","type":"vnet","zone":"test1","vlanaware":1,"tag":10,"alias":"myuser1's network"}
 		}`)
+
+	gock.New(config.C.URI).
+		Get("^/cluster/sdn/vnets/maxTagVnet$").
+		Reply(200).
+		JSON(`{
+		"data": {"vnet":"maxTagVnet","type":"vnet","zone":"test1","vlanaware":1,"tag":16777215}
+		}`)
+
+	// GET /cluster/firewall/groups - List firewall security groups
+	gock.New(config.C.URI).
+		Persist().
+		Get("^/cluster/firewall/groups$").
+		Reply(200).
+		JSON(`{
+		"data": [
+			{
+				"group": "test-group",
+				"comment": "Test security group"
+			},
+			{
+				"group": "web-servers",
+				"comment": "Web server security group"
+			}
+		]
+	}`)
+
+	// GET /cluster/firewall/groups/{group} - Get firewall group rules
+	gock.New(config.C.URI).
+		Persist().
+		Get("^/cluster/firewall/groups/test-group$").
+		Reply(200).
+		JSON(`{
+		"data": [
+			{
+				"pos": 0,
+				"type": "in",
+				"action": "ACCEPT",
+				"enable": 1,
+				"proto": "tcp",
+				"dport": "22",
+				"comment": "Allow SSH"
+			},
+			{
+				"pos": 1,
+				"type": "in",
+				"action": "ACCEPT",
+				"enable": 1,
+				"proto": "tcp",
+				"dport": "80",
+				"comment": "Allow HTTP"
+			}
+		]
+	}`)
+
+	// POST /cluster/firewall/groups - Create new firewall group
+	gock.New(config.C.URI).
+		Persist().
+		Post("^/cluster/firewall/groups$").
+		Reply(200).
+		JSON(`{
+		"data": null
+	}`)
+
+	// POST /cluster/firewall/groups/{group} - Create rule in group
+	gock.New(config.C.URI).
+		Persist().
+		Post("^/cluster/firewall/groups/test-group$").
+		Reply(200).
+		JSON(`{
+		"data": null
+	}`)
+
+	// PUT /cluster/firewall/groups/{group}/{pos} - Update rule in group
+	gock.New(config.C.URI).
+		Persist().
+		Put("^/cluster/firewall/groups/test-group/[0-9]+$").
+		Reply(200).
+		JSON(`{
+		"data": null
+	}`)
+
+	// DELETE /cluster/firewall/groups/{group}/{pos} - Delete rule from group
+	gock.New(config.C.URI).
+		Persist().
+		Delete("^/cluster/firewall/groups/test-group/[0-9]+$").
+		Reply(200).
+		JSON(`{
+		"data": null
+	}`)
+
+	// DELETE /cluster/firewall/groups/{group} - Delete firewall group
+	gock.New(config.C.URI).
+		Persist().
+		Delete("^/cluster/firewall/groups/test-group$").
+		Reply(200).
+		JSON(`{
+		"data": null
+	}`)
+
+	clusterBackup()
+}
+
+func clusterBackup() {
+	// GET /cluster/backup — list all backup schedules
+	gock.New(config.C.URI).
+		Get("^/cluster/backup$").
+		Reply(200).
+		JSON(`{
+    "data": [
+        {
+            "id": "backup-1",
+            "schedule": "*/30",
+            "mode": "snapshot",
+            "storage": "local",
+            "type": "vzdump",
+            "enabled": 1,
+            "all": 1,
+            "next-run": 1715299200,
+            "mailnotification": "always",
+            "notes-template": "{{guestname}}"
+        },
+        {
+            "id": "backup-2",
+            "schedule": "sat 02:00",
+            "mode": "stop",
+            "storage": "nfs-backups",
+            "type": "vzdump",
+            "enabled": 0,
+            "vmid": "101,102",
+            "mailto": "ops@example.com",
+            "prune-backups": "keep-daily=7,keep-weekly=4"
+        }
+    ]
+}`)
+
+	// GET /cluster/backup/{id} — single backup schedule
+	gock.New(config.C.URI).
+		Get("^/cluster/backup/backup-1$").
+		Reply(200).
+		JSON(`{
+    "data": {
+        "id": "backup-1",
+        "schedule": "*/30",
+        "mode": "snapshot",
+        "storage": "local",
+        "type": "vzdump",
+        "enabled": 1,
+        "all": 1
+    }
+}`)
+
+	// POST /cluster/backup — create
+	gock.New(config.C.URI).
+		Persist().
+		Post("^/cluster/backup$").
+		Reply(200).
+		JSON(`{"data": null}`)
+
+	// PUT /cluster/backup/{id} — update
+	gock.New(config.C.URI).
+		Persist().
+		Put("^/cluster/backup/backup-1$").
+		Reply(200).
+		JSON(`{"data": null}`)
+
+	// DELETE /cluster/backup/{id} — delete
+	gock.New(config.C.URI).
+		Delete("^/cluster/backup/backup-1$").
+		Reply(200).
+		JSON(`{"data": null}`)
 }

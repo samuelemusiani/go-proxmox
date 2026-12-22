@@ -5,10 +5,15 @@ import (
 	"errors"
 	"fmt"
 	"net/url"
+	"strings"
+	"time"
 )
 
 // Deprecated: Use WithCredentials Option
 func (c *Client) Login(ctx context.Context, username, password string) error {
+	c.sessionMux.Lock()
+	defer c.sessionMux.Unlock()
+
 	_, err := c.Ticket(ctx, &Credentials{
 		Username: username,
 		Password: password,
@@ -22,8 +27,99 @@ func (c *Client) APIToken(tokenID, secret string) {
 	c.token = fmt.Sprintf("%s=%s", tokenID, secret)
 }
 
+func (c *Client) CreateSession(ctx context.Context) error {
+	c.sessionMux.Lock()
+	defer c.sessionMux.Unlock()
+
+	if c.session != nil && time.Now().Before(c.sessionExpiresAt) {
+		return ErrSessionExists
+	}
+
+	// If a session already exists, try renewing the ticket first. The Proxmox API
+	// accepts the previous ticket as the password on POST /access/ticket, so this
+	// avoids needing the original password and keeps OTP/2FA-authenticated sessions
+	// alive past the OTP's single-use window.
+	if c.session != nil {
+		if err := c.refreshTicketLocked(ctx); err == nil {
+			return nil
+		}
+	}
+
+	if _, err := c.Ticket(ctx, c.sessionCredentials()); err != nil {
+		return err
+	}
+
+	c.sessionExpiresAt = time.Now().Add(time.Hour)
+
+	return nil
+}
+
+// sessionCredentials returns the Credentials value to send to
+// /access/ticket on the next CreateSession call. If WithOTP or
+// WithDefaultRealm has been used the value is a per-call copy with those
+// fields merged in; otherwise the caller's original *Credentials is
+// returned unchanged. The OTP is consumed (zeroed on the client) so a
+// subsequent CreateSession (e.g. after a session loss) doesn't re-send a
+// stale single-use code.
+func (c *Client) sessionCredentials() *Credentials {
+	if c.credentials == nil {
+		return nil
+	}
+	if c.otp == "" && c.defaultRealm == "" {
+		return c.credentials
+	}
+	merged := *c.credentials
+	if c.otp != "" {
+		merged.Otp = c.otp
+		c.otp = "" // single-use; PVE accepts a TOTP code exactly once
+	}
+	if c.defaultRealm != "" && merged.Realm == "" && !strings.Contains(merged.Username, "@") {
+		merged.Realm = c.defaultRealm
+	}
+	return &merged
+}
+
 func (c *Client) Ticket(ctx context.Context, credentials *Credentials) (*Session, error) {
 	return c.session, c.Post(ctx, "/access/ticket", credentials, &c.session)
+}
+
+// Session returns the current authenticated session, or nil if the client has
+// not yet authenticated (or is using an API token). The returned pointer
+// references the client's live session — do not mutate its fields. The pointer
+// itself can be retained, but its contents may be updated in place by a
+// concurrent RefreshTicket or CreateSession call.
+func (c *Client) Session() *Session {
+	c.sessionMux.Lock()
+	defer c.sessionMux.Unlock()
+	return c.session
+}
+
+// RefreshTicket renews the existing PVE auth ticket by re-POSTing to
+// /access/ticket with the current ticket as the password. This is the documented
+// renewal mechanism that does not require the original password and works for
+// sessions originally authenticated with OTP/2FA. On success the client's
+// session is updated in place, so any callers holding pointers to this Client
+// (cached *VirtualMachine, *Container, etc.) automatically use the new ticket.
+//
+// Returns ErrNoSession if there is no session to renew.
+func (c *Client) RefreshTicket(ctx context.Context) error {
+	c.sessionMux.Lock()
+	defer c.sessionMux.Unlock()
+	return c.refreshTicketLocked(ctx)
+}
+
+func (c *Client) refreshTicketLocked(ctx context.Context) error {
+	if c.session == nil || c.session.Ticket == "" {
+		return ErrNoSession
+	}
+	if _, err := c.Ticket(ctx, &Credentials{
+		Username: c.session.Username,
+		Password: c.session.Ticket,
+	}); err != nil {
+		return err
+	}
+	c.sessionExpiresAt = time.Now().Add(time.Hour)
+	return nil
 }
 
 func (c *Client) ACL(ctx context.Context) (acl ACLs, err error) {
@@ -104,7 +200,7 @@ func (d *Domain) Sync(ctx context.Context, options DomainSyncOptions) error {
 	if d.Realm == "" {
 		return errors.New("realm can not be empty")
 	}
-	return d.client.Post(ctx, fmt.Sprintf("/access/domains/%s", d.Realm), options, nil)
+	return d.client.Post(ctx, fmt.Sprintf("/access/domains/%s/sync", d.Realm), options, nil)
 }
 
 // NewGroup makes a new group, comment is option and can be left empty
@@ -165,8 +261,8 @@ func (c *Client) NewUser(ctx context.Context, user *NewUser) (err error) {
 	return c.Post(ctx, "/access/users", user, nil)
 }
 
-func (u *User) Update(ctx context.Context) error {
-	return u.client.Put(ctx, fmt.Sprintf("/access/users/%s", u.UserID), u, nil)
+func (u *User) Update(ctx context.Context, options UserOptions) error {
+	return u.client.Put(ctx, fmt.Sprintf("/access/users/%s", u.UserID), &options, nil)
 }
 
 func (u *User) Delete(ctx context.Context) error {
@@ -198,7 +294,7 @@ func (u *User) GetTFA(ctx context.Context) (tfa TFA, err error) {
 }
 
 func (u *User) UnlockTFA(ctx context.Context) error {
-	return u.client.Delete(ctx, fmt.Sprintf("/access/users/%s/tfa", u.UserID), nil)
+	return u.client.Put(ctx, fmt.Sprintf("/access/users/%s/unlock-tfa", u.UserID), nil, nil)
 }
 
 func (c *Client) Role(ctx context.Context, roleid string) (role Permission, err error) {

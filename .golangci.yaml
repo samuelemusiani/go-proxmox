@@ -1,22 +1,31 @@
+version: "2"
 linters:
-  disable-all: true
   enable:
-    - govet
-    - revive
-    - goimports
+    - bodyclose
+    - errchkjson
+    - errorlint
+    - gocritic
+    - gosec
     - misspell
-    - ineffassign
-linters-settings:
-  govet:
-    check-shadowing: false
-  gofmt:
-    simplify: false
-run:
-  skip-dirs: []
-  tests: false
-  timeout: 10m
+    - nilerr
+    - noctx
+    - unconvert
+    - unparam
+  settings:
+    gosec:
+      excludes:
+        - G115 # integer conversions — VMID/size casts are bounded by PVE
+        - G304 # file inclusion via variable — client library opens caller-supplied paths by design
+  exclusions:
+    rules:
+      - path: (_test\.go|^tests/|^mage/)
+        linters:
+          - gosec
+          - noctx
+formatters:
+  enable:
+    - gofmt
 issues:
-  exclude-rules:
-    - linters:
-        - revive
-      text: should have comment
+output:
+run:
+severity:
